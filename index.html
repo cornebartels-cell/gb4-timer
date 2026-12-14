@@ -8,7 +8,10 @@
 <style>
 :root{--teal:#0F4C5C;--soft:#EAF2F3;--acc:#E36414}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;overflow:hidden;background:transparent;font-family:Calibri,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
+html,body{height:100%;}
+body{opacity:0;transition:opacity .5s ease}
+body.ready{opacity:1}
+html,body{overflow:hidden;background:transparent;font-family:Calibri,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
 #box{position:absolute;inset:0;background:var(--soft);border-radius:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:background .4s}
 #time{font-weight:700;color:var(--teal);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 #bar{position:absolute;left:0;bottom:0;height:6%;width:0;background:var(--teal);opacity:.25}
@@ -25,7 +28,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
 </style>
 </head>
 <body>
-<div id="box"><div id="time">10:00</div><div id="bar"></div></div>
+<div id="box"><div id="time"></div><div id="bar"></div></div>
 <div id="edit"><button data-d="-1">−</button><span id="lbl">10 min</span><button data-d="1">+</button><button id="grp" class="wide">los</button></div>
 <script>
 {
@@ -95,12 +98,14 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
     }
     reset(); start();
   }
+  function ready(){ requestAnimationFrame(() => { fit(); requestAnimationFrame(() => document.body.classList.add("ready")); }); }
   function setView(v){
     view = v === "read" ? "read" : "edit";
     document.body.classList.toggle("editing", view !== "read");
     clearInterval(poll); onMySlide = false; reset();
     if (view === "read"){ checkSlide(); poll = setInterval(checkSlide, 250); }
     else { rememberSlide(); if (group) try { localStorage.removeItem(key()); } catch(e){} }
+    ready();
   }
 
   setInterval(() => { if (group && view === "read" && onMySlide){ const v = readShared(); if (v){ v.seen = Date.now(); writeShared(v); } } }, 1000);
