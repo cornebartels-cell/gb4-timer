@@ -18,6 +18,7 @@ html,body{height:100%;overflow:hidden;background:transparent;font-family:Calibri
 #box.done #time{color:#fff}
 #box.done #bar{display:none}
 #edit{position:absolute;left:0;right:0;bottom:0;display:none;gap:6px;align-items:center;justify-content:center;padding:5px;background:rgba(15,76,92,.94);color:#fff;font-size:13px}
+#edit button.wide{width:auto;padding:0 8px;margin-left:6px}
 #edit button{font:inherit;font-weight:700;border:0;border-radius:10px;width:30px;height:24px;background:#fff;color:var(--teal);cursor:pointer}
 body.editing #edit{display:flex}
 body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
@@ -25,11 +26,15 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
 </head>
 <body>
 <div id="box"><div id="time">10:00</div><div id="bar"></div></div>
-<div id="edit"><button data-d="-1">−</button><span id="lbl">10 min</span><button data-d="1">+</button></div>
+<div id="edit"><button data-d="-1">−</button><span id="lbl">10 min</span><button data-d="1">+</button><button id="grp" class="wide">los</button></div>
 <script>
 {
   let minutes = 10, total = 600, left = 600, end = 0, running = false, timer = null;
-  let mySlide = null, view = "edit", poll = null, onMySlide = false;
+  let mySlide = null, view = "edit", poll = null, onMySlide = false, group = "";
+  const GROUPS = ["", "A", "B", "C"];
+  const key = () => "gb4timer:" + group;
+  function readShared(){ try { const v = JSON.parse(localStorage.getItem(key())); if (v && Date.now() - v.start < (v.total + 1800) * 1000) return v; } catch(e){} return null; }
+  function writeShared(v){ try { localStorage.setItem(key(), JSON.stringify(v)); } catch(e){} }
   const $ = id => document.getElementById(id);
   const doc = () => (typeof Office !== "undefined" && Office.context && Office.context.document) || null;
 
@@ -48,6 +53,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
     $("box").classList.toggle("last", !done && left <= 60);
     $("box").classList.toggle("done", done);
     $("lbl").textContent = minutes + " min";
+    $("grp").textContent = group ? "koppeling " + group : "los";
     fit();
   }
   function step(){ left = (end - Date.now())/1000; if (left <= 0){ left = 0; running = false; clearInterval(timer); } paint(); }
@@ -77,26 +83,40 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
       d.getSelectedDataAsync(Office.CoercionType.SlideRange, r => {
         if (r.status !== "succeeded" || !r.value || !r.value.slides || !r.value.slides.length){ visibleStart(); return; }
         const here = r.value.slides.some(s => s.id === mySlide);
-        if (here && !onMySlide){ onMySlide = true; reset(); start(); }
+        if (here && !onMySlide){ onMySlide = true; arrive(); }
         if (!here && onMySlide){ onMySlide = false; reset(); }
       });
     } catch(e){ visibleStart(); }
   }
   function visibleStart(){
-    if (document.visibilityState === "visible"){ if (!onMySlide){ onMySlide = true; reset(); start(); } }
+    if (document.visibilityState === "visible"){ if (!onMySlide){ onMySlide = true; arrive(); } }
     else if (onMySlide){ onMySlide = false; reset(); }
+  }
+  // bij aankomst op de dia: gekoppelde klok overnemen, anders opnieuw beginnen
+  function arrive(){
+    if (group){
+      const v = readShared();
+      if (v){ total = v.total; clearInterval(timer);
+        if (v.paused != null){ left = v.paused; running = false; paint(); }
+        else { left = (v.end - Date.now())/1000; if (left <= 0){ left = 0; paint(); } else { running = true; end = v.end; timer = setInterval(step, 200); paint(); } }
+        return; }
+      reset(); start(); writeShared({ start: Date.now(), total, end }); return;
+    }
+    reset(); start();
   }
   function setView(v){
     view = v === "read" ? "read" : "edit";
     document.body.classList.toggle("editing", view !== "read");
     clearInterval(poll); onMySlide = false; reset();
     if (view === "read"){ checkSlide(); poll = setInterval(checkSlide, 500); }
-    else rememberSlide();
+    else { rememberSlide(); if (group) try { localStorage.removeItem(key()); } catch(e){} }
   }
 
-  $("box").addEventListener("click", () => { if (view !== "read") { rememberSlide(); return; } running ? pause() : (left <= 0 ? reset() : start()); });
+  function sync(){ if (!group) return; const v = readShared() || { start: Date.now(), total }; if (running){ v.end = end; v.paused = null; } else { v.paused = left; } writeShared(v); }
+  $("box").addEventListener("click", () => { if (view !== "read") { rememberSlide(); return; } running ? pause() : (left <= 0 ? reset() : start()); sync(); });
   $("edit").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "grp"){ group = GROUPS[(GROUPS.indexOf(group) + 1) % GROUPS.length]; const d = doc(); if (d){ d.settings.set("group", group); d.settings.saveAsync(); } rememberSlide(); paint(); return; }
     minutes = Math.min(120, Math.max(1, minutes + Number(b.dataset.d)));
     save(); reset();
   });
@@ -108,6 +128,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
     if (d){
       const m = Number(d.settings.get("minutes")); if (m > 0) minutes = m;
       mySlide = d.settings.get("slide") || null;
+      group = d.settings.get("group") || "";
       reset();
       if (d.getActiveViewAsync){
         d.getActiveViewAsync(r => setView(r.value));
@@ -115,6 +136,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
       } else setView("edit");
     } else setView("edit");
   }
+  if (location.hash === "#test") window.__t = { setView };
   if (typeof Office !== "undefined" && Office.onReady) Office.onReady(init); else init();
 }
 </script>
