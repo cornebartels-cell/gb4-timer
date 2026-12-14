@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GB4 Timer</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+:root{--teal:#0F4C5C;--soft:#EAF2F3;--acc:#E36414}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:transparent;font-family:Calibri,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
+#box{position:absolute;inset:0;background:var(--soft);border-radius:min(14vh,14vw);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:background .4s}
+#time{font-weight:700;color:var(--teal);font-size:min(62vh,26vw);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+#bar{position:absolute;left:0;bottom:0;height:7%;width:0;background:var(--teal);opacity:.25}
+#hint{position:absolute;top:6%;right:5%;font-size:min(13vh,6vw);color:var(--teal);opacity:.55}
+#box.last #time{color:var(--acc)}
+#box.last #bar{background:var(--acc);opacity:.4}
+#box.done{background:var(--acc)}
+#box.done #time{color:#fff}
+#box.done #bar,#box.done #hint{display:none}
+#edit{position:absolute;left:0;right:0;bottom:0;display:none;gap:4px;justify-content:center;padding:4px;background:rgba(15,76,92,.92)}
+#edit button{font:inherit;font-size:12px;border:0;border-radius:10px;padding:3px 8px;background:#fff;color:var(--teal);cursor:pointer}
+body.editing #edit{display:flex}
+</style>
+</head>
+<body>
+<div id="box">
+  <div id="time">10:00</div>
+  <div id="hint">▶</div>
+  <div id="bar"></div>
+</div>
+<div id="edit">
+  <button data-d="-1">−1</button><button data-d="1">+1</button>
+  <button id="rs">reset</button>
+</div>
+<script>
+{
+  let minutes = 10, total = 600, left = 600, end = 0, running = false, timer = null;
+  const $ = id => document.getElementById(id);
+  const inOffice = () => typeof Office !== "undefined" && Office.context && Office.context.document;
+
+  function fmt(s){ s = Math.max(0, Math.ceil(s)); return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0"); }
+  function paint(){
+    const done = left <= 0;
+    $("time").textContent = done ? "Tijd!" : fmt(left);
+    $("bar").style.width = Math.min(100, (1 - left/total) * 100) + "%";
+    $("box").classList.toggle("last", !done && left <= 60);
+    $("box").classList.toggle("done", done);
+    $("hint").textContent = running ? "❚❚" : "▶";
+  }
+  function step(){
+    left = (end - Date.now()) / 1000;
+    if (left <= 0){ left = 0; running = false; clearInterval(timer); }
+    paint();
+  }
+  function start(){ if (left <= 0) return; running = true; end = Date.now() + left*1000; clearInterval(timer); timer = setInterval(step, 200); paint(); }
+  function pause(){ if (!running) return; left = (end - Date.now())/1000; running = false; clearInterval(timer); paint(); }
+  function reset(){ running = false; clearInterval(timer); total = left = minutes*60; paint(); }
+
+  function save(){
+    if (!inOffice()) return;
+    Office.context.document.settings.set("minutes", minutes);
+    Office.context.document.settings.saveAsync();
+  }
+
+  $("box").addEventListener("click", () => running ? pause() : (left <= 0 ? reset() : start()));
+  $("box").addEventListener("dblclick", reset);
+  $("edit").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "rs") return reset();
+    minutes = Math.min(120, Math.max(1, minutes + Number(b.dataset.d)));
+    save(); reset();
+  });
+
+  function setView(v){ document.body.classList.toggle("editing", v !== "read"); if (v === "read") reset(); }
+
+  if (typeof Office !== "undefined" && Office.onReady){
+    Office.onReady(() => {
+      if (inOffice()){
+        const m = Number(Office.context.document.settings.get("minutes"));
+        if (m > 0) minutes = m;
+        reset();
+        if (Office.context.document.getActiveViewAsync){
+          Office.context.document.getActiveViewAsync(r => setView(r.value));
+          try { Office.context.document.addHandlerAsync(Office.EventType.ActiveViewChanged, a => setView(a.activeView)); } catch(e){}
+        }
+      } else { document.body.classList.add("editing"); reset(); }
+    });
+  } else { document.body.classList.add("editing"); reset(); }
+}
+</script>
+</body>
+</html>

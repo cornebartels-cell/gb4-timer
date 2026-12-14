@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ContentApp">
+  <Id>1cf989b5-3a00-485c-bc5d-a45c1a4f6b9e</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Corne Bartels</ProviderName>
+  <DefaultLocale>nl-NL</DefaultLocale>
+  <DisplayName DefaultValue="GB4 Timer"/>
+  <Description DefaultValue="Aftellende timer in de stijl van de GB4-presentatie"/>
+  <IconUrl DefaultValue="https://cornebartels-cell.github.io/gb4-timer/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://cornebartels-cell.github.io/gb4-timer/icon-64.png"/>
+  <SupportUrl DefaultValue="https://cornebartels-cell.github.io/gb4-timer/index.html"/>
+  <AppDomains>
+    <AppDomain>https://cornebartels-cell.github.io</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Presentation"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://cornebartels-cell.github.io/gb4-timer/index.html"/>
+    <RequestedWidth>260</RequestedWidth>
+    <RequestedHeight>110</RequestedHeight>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <AllowSnapshot>true</AllowSnapshot>
+</OfficeApp>
