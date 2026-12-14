@@ -9,36 +9,37 @@
 :root{--teal:#0F4C5C;--soft:#EAF2F3;--acc:#E36414}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:transparent;font-family:Calibri,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
-#box{position:absolute;inset:0;background:var(--soft);border-radius:min(14vh,14vw);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:background .4s}
-#time{font-weight:700;color:var(--teal);font-size:min(62vh,26vw);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
-#bar{position:absolute;left:0;bottom:0;height:7%;width:0;background:var(--teal);opacity:.25}
-#hint{position:absolute;top:6%;right:5%;font-size:min(13vh,6vw);color:var(--teal);opacity:.55}
+#box{position:absolute;inset:0;background:var(--soft);border-radius:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:background .4s}
+#time{font-weight:700;color:var(--teal);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+#bar{position:absolute;left:0;bottom:0;height:6%;width:0;background:var(--teal);opacity:.25}
 #box.last #time{color:var(--acc)}
 #box.last #bar{background:var(--acc);opacity:.4}
 #box.done{background:var(--acc)}
 #box.done #time{color:#fff}
-#box.done #bar,#box.done #hint{display:none}
-#edit{position:absolute;left:0;right:0;bottom:0;display:none;gap:4px;justify-content:center;padding:4px;background:rgba(15,76,92,.92)}
-#edit button{font:inherit;font-size:12px;border:0;border-radius:10px;padding:3px 8px;background:#fff;color:var(--teal);cursor:pointer}
+#box.done #bar{display:none}
+#edit{position:absolute;left:0;right:0;bottom:0;display:none;gap:6px;align-items:center;justify-content:center;padding:5px;background:rgba(15,76,92,.94);color:#fff;font-size:13px}
+#edit button{font:inherit;font-weight:700;border:0;border-radius:10px;width:30px;height:24px;background:#fff;color:var(--teal);cursor:pointer}
 body.editing #edit{display:flex}
+body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
 </style>
 </head>
 <body>
-<div id="box">
-  <div id="time">10:00</div>
-  <div id="hint">▶</div>
-  <div id="bar"></div>
-</div>
-<div id="edit">
-  <button data-d="-1">−1</button><button data-d="1">+1</button>
-  <button id="rs">reset</button>
-</div>
+<div id="box"><div id="time">10:00</div><div id="bar"></div></div>
+<div id="edit"><button data-d="-1">−</button><span id="lbl">10 min</span><button data-d="1">+</button></div>
 <script>
 {
   let minutes = 10, total = 600, left = 600, end = 0, running = false, timer = null;
+  let mySlide = null, view = "edit", poll = null, onMySlide = false;
   const $ = id => document.getElementById(id);
-  const inOffice = () => typeof Office !== "undefined" && Office.context && Office.context.document;
+  const doc = () => (typeof Office !== "undefined" && Office.context && Office.context.document) || null;
 
+  function fit(){
+    const t = $("time"), b = $("box");
+    const h = b.clientHeight * (document.body.classList.contains("editing") ? 0.7 : 0.72);
+    t.style.fontSize = h + "px";
+    const maxW = b.clientWidth * 0.86;
+    if (t.scrollWidth > maxW) t.style.fontSize = (h * maxW / t.scrollWidth) + "px";
+  }
   function fmt(s){ s = Math.max(0, Math.ceil(s)); return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0"); }
   function paint(){
     const done = left <= 0;
@@ -46,47 +47,75 @@ body.editing #edit{display:flex}
     $("bar").style.width = Math.min(100, (1 - left/total) * 100) + "%";
     $("box").classList.toggle("last", !done && left <= 60);
     $("box").classList.toggle("done", done);
-    $("hint").textContent = running ? "❚❚" : "▶";
+    $("lbl").textContent = minutes + " min";
+    fit();
   }
-  function step(){
-    left = (end - Date.now()) / 1000;
-    if (left <= 0){ left = 0; running = false; clearInterval(timer); }
-    paint();
-  }
-  function start(){ if (left <= 0) return; running = true; end = Date.now() + left*1000; clearInterval(timer); timer = setInterval(step, 200); paint(); }
+  function step(){ left = (end - Date.now())/1000; if (left <= 0){ left = 0; running = false; clearInterval(timer); } paint(); }
+  function start(){ if (left <= 0 || running) return; running = true; end = Date.now() + left*1000; clearInterval(timer); timer = setInterval(step, 200); paint(); }
   function pause(){ if (!running) return; left = (end - Date.now())/1000; running = false; clearInterval(timer); paint(); }
   function reset(){ running = false; clearInterval(timer); total = left = minutes*60; paint(); }
 
-  function save(){
-    if (!inOffice()) return;
-    Office.context.document.settings.set("minutes", minutes);
-    Office.context.document.settings.saveAsync();
+  // onthoud op welke dia deze timer staat (de geselecteerde dia tijdens bewerken)
+  function rememberSlide(){
+    const d = doc(); if (!d || view === "read" || !d.getSelectedDataAsync) return;
+    try {
+      d.getSelectedDataAsync(Office.CoercionType.SlideRange, r => {
+        if (r.status === "succeeded" && r.value && r.value.slides && r.value.slides.length === 1){
+          mySlide = r.value.slides[0].id;
+          d.settings.set("slide", mySlide); d.settings.saveAsync();
+        }
+      });
+    } catch(e){}
+  }
+  function save(){ const d = doc(); if (!d) return; d.settings.set("minutes", minutes); d.settings.saveAsync(); rememberSlide(); }
+
+  // tijdens de diavoorstelling: start zodra deze dia in beeld is
+  function checkSlide(){
+    const d = doc();
+    if (!d || !mySlide || !d.getSelectedDataAsync){ visibleStart(); return; }
+    try {
+      d.getSelectedDataAsync(Office.CoercionType.SlideRange, r => {
+        if (r.status !== "succeeded" || !r.value || !r.value.slides || !r.value.slides.length){ visibleStart(); return; }
+        const here = r.value.slides.some(s => s.id === mySlide);
+        if (here && !onMySlide){ onMySlide = true; reset(); start(); }
+        if (!here && onMySlide){ onMySlide = false; reset(); }
+      });
+    } catch(e){ visibleStart(); }
+  }
+  function visibleStart(){
+    if (document.visibilityState === "visible"){ if (!onMySlide){ onMySlide = true; reset(); start(); } }
+    else if (onMySlide){ onMySlide = false; reset(); }
+  }
+  function setView(v){
+    view = v === "read" ? "read" : "edit";
+    document.body.classList.toggle("editing", view !== "read");
+    clearInterval(poll); onMySlide = false; reset();
+    if (view === "read"){ checkSlide(); poll = setInterval(checkSlide, 500); }
+    else rememberSlide();
   }
 
-  $("box").addEventListener("click", () => running ? pause() : (left <= 0 ? reset() : start()));
-  $("box").addEventListener("dblclick", reset);
+  $("box").addEventListener("click", () => { if (view !== "read") { rememberSlide(); return; } running ? pause() : (left <= 0 ? reset() : start()); });
   $("edit").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.id === "rs") return reset();
     minutes = Math.min(120, Math.max(1, minutes + Number(b.dataset.d)));
     save(); reset();
   });
+  document.addEventListener("visibilitychange", () => { if (view === "read" && !mySlide) visibleStart(); });
+  new ResizeObserver(fit).observe($("box"));
 
-  function setView(v){ document.body.classList.toggle("editing", v !== "read"); if (v === "read") reset(); }
-
-  if (typeof Office !== "undefined" && Office.onReady){
-    Office.onReady(() => {
-      if (inOffice()){
-        const m = Number(Office.context.document.settings.get("minutes"));
-        if (m > 0) minutes = m;
-        reset();
-        if (Office.context.document.getActiveViewAsync){
-          Office.context.document.getActiveViewAsync(r => setView(r.value));
-          try { Office.context.document.addHandlerAsync(Office.EventType.ActiveViewChanged, a => setView(a.activeView)); } catch(e){}
-        }
-      } else { document.body.classList.add("editing"); reset(); }
-    });
-  } else { document.body.classList.add("editing"); reset(); }
+  function init(){
+    const d = doc();
+    if (d){
+      const m = Number(d.settings.get("minutes")); if (m > 0) minutes = m;
+      mySlide = d.settings.get("slide") || null;
+      reset();
+      if (d.getActiveViewAsync){
+        d.getActiveViewAsync(r => setView(r.value));
+        try { d.addHandlerAsync(Office.EventType.ActiveViewChanged, a => setView(a.activeView)); } catch(e){}
+      } else setView("edit");
+    } else setView("edit");
+  }
+  if (typeof Office !== "undefined" && Office.onReady) Office.onReady(init); else init();
 }
 </script>
 </body>
