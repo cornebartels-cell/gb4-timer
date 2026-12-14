@@ -75,22 +75,13 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
   }
   function save(){ const d = doc(); if (!d) return; d.settings.set("minutes", minutes); d.settings.saveAsync(); rememberSlide(); }
 
-  // tijdens de diavoorstelling: start zodra deze dia in beeld is
+  // tijdens de diavoorstelling: start zodra deze timer echt getekend wordt (dia in beeld)
+  let lastFrame = 0;
+  (function frame(t){ lastFrame = performance.now(); requestAnimationFrame(frame); })();
+  function shown(){ return document.visibilityState === "visible" && performance.now() - lastFrame < 400; }
   function checkSlide(){
-    const d = doc();
-    if (!d || !mySlide || !d.getSelectedDataAsync){ visibleStart(); return; }
-    try {
-      d.getSelectedDataAsync(Office.CoercionType.SlideRange, r => {
-        if (r.status !== "succeeded" || !r.value || !r.value.slides || !r.value.slides.length){ visibleStart(); return; }
-        const here = r.value.slides.some(s => s.id === mySlide);
-        if (here && !onMySlide){ onMySlide = true; arrive(); }
-        if (!here && onMySlide){ onMySlide = false; reset(); }
-      });
-    } catch(e){ visibleStart(); }
-  }
-  function visibleStart(){
-    if (document.visibilityState === "visible"){ if (!onMySlide){ onMySlide = true; arrive(); } }
-    else if (onMySlide){ onMySlide = false; reset(); }
+    if (shown()){ if (!onMySlide){ onMySlide = true; arrive(); } }
+    else if (onMySlide){ onMySlide = false; if (!group) reset(); else { running = false; clearInterval(timer); } }
   }
   // bij aankomst op de dia: gekoppelde klok overnemen, anders opnieuw beginnen
   function arrive(){
@@ -108,7 +99,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
     view = v === "read" ? "read" : "edit";
     document.body.classList.toggle("editing", view !== "read");
     clearInterval(poll); onMySlide = false; reset();
-    if (view === "read"){ checkSlide(); poll = setInterval(checkSlide, 500); }
+    if (view === "read"){ checkSlide(); poll = setInterval(checkSlide, 250); }
     else { rememberSlide(); if (group) try { localStorage.removeItem(key()); } catch(e){} }
   }
 
@@ -121,7 +112,7 @@ body.editing #box{bottom:34px;border-radius:18px 18px 0 0}
     minutes = Math.min(120, Math.max(1, minutes + Number(b.dataset.d)));
     save(); reset();
   });
-  document.addEventListener("visibilitychange", () => { if (view === "read" && !mySlide) visibleStart(); });
+  document.addEventListener("visibilitychange", () => { if (view === "read") checkSlide(); });
   new ResizeObserver(fit).observe($("box"));
 
   function init(){
